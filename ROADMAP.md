@@ -1,0 +1,41 @@
+# Delivery roadmap
+
+The goal is a reproducible comparison of heat, humidity and rainfall across
+three Thai cities. Each stage includes tests, a runnable example and updated
+documentation. Completion dates use Asia/Bangkok time.
+
+- [x] **01 · Ingest hourly weather** (2026-12-12)<br>
+  Validate three city-day responses, preserve the raw bytes with checksums,
+  demonstrate replay and recovery, and run the offline suite in CI.
+- [ ] **02 · Build the hourly Parquet dataset**<br>
+  Convert validated bronze partitions to typed Silver Parquet with DuckDB.
+  Include local and UTC timestamps, explicit measurement units and source
+  lineage. Verify 72 unique city-hours after two sample runs.
+- [ ] **03 · Backfill a date range**<br>
+  Support inclusive start and end dates, bounded requests and a dry run.
+  Demonstrate that resuming a failed range only fetches missing partitions.
+- [ ] **04 · Audit coverage and quality**<br>
+  Compare expected city-days against Bronze and Silver. Report missing
+  partitions, duplicate keys, bad units and stale source checksums. Give
+  failing checks a nonzero exit status.
+- [ ] **05 · Model daily city metrics in SQL**<br>
+  Build a DuckDB daily view for temperature, humidity and precipitation.
+  Test the preceding-hour convention across midnight. Mark rain totals
+  incomplete when the next midnight is unavailable.
+- [ ] **06 · Compare cities over time**<br>
+  Add seven-day rolling metrics and city rankings. Prove that missing
+  dates and tied ranks behave correctly on a small deterministic dataset.
+- [ ] **07 · Refresh only affected dates**<br>
+  Track processed source hashes and rebuild affected dates plus dependent
+  windows. Compare incremental results with a clean rebuild after a late
+  arrival or a corrected input.
+- [ ] **08 · Run and observe the pipeline**<br>
+  Provide one command for ingest, transform, audit and publish. Record
+  per-stage counts, timings and failures. Demonstrate restart after failure.
+- [ ] **09 · Publish a local weather report**<br>
+  Export a self-contained HTML report with city comparisons, units, source
+  attribution, coverage indicators and a table that also works offline.
+- [ ] **10 · Verify the complete project**<br>
+  Reproduce the offline pipeline in a clean checkout and in CI. Document
+  the final architecture, a sample analytical finding, recovery procedures,
+  limitations and measured run time. Link the finished demo from the README.

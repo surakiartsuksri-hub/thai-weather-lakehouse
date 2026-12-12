@@ -1,0 +1,15 @@
+/data/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.env
+.env.*
+*.duckdb*
+*.parquet
+.DS_Store
+.vscode/
+.idea/
