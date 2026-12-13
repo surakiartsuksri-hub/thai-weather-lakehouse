@@ -7,7 +7,7 @@ documentation. Completion dates use Asia/Bangkok time.
 - [x] **01 · Ingest hourly weather** (2026-12-12)<br>
   Validate three city-day responses, preserve the raw bytes with checksums,
   demonstrate replay and recovery, and run the offline suite in CI.
-- [ ] **02 · Build the hourly Parquet dataset**<br>
+- [x] **02 · Build the hourly Parquet dataset** (2026-12-13)<br>
   Convert validated bronze partitions to typed Silver Parquet with DuckDB.
   Include local and UTC timestamps, explicit measurement units and source
   lineage. Verify 72 unique city-hours after two sample runs.

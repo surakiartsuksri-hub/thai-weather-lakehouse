@@ -27,14 +27,20 @@ def identity(raw: bytes, city: str, day: date) -> dict:
     }
 
 
-def read_partition(data_dir: Path, city: str, day: date) -> dict:
+def read_verified(data_dir: Path, city: str, day: date) -> tuple[dict, dict]:
+    """Return the hourly values and the identity verified against the same bytes."""
     directory = partition(data_dir, city, day)
     raw = (directory / "weather.json").read_bytes()
     manifest = json.loads((directory / "manifest.json").read_bytes())
     expected = identity(raw, city, day)
     if not isinstance(manifest, dict) or any(manifest.get(k) != v for k, v in expected.items()):
         raise ValueError(f"manifest or checksum mismatch in {directory}")
-    return validate(raw, city, day)
+    return validate(raw, city, day), expected
+
+
+def read_partition(data_dir: Path, city: str, day: date) -> dict:
+    hourly, _ = read_verified(data_dir, city, day)
+    return hourly
 
 
 def ingest(data_dir: Path, city: str, day: date, *, sample: bool = False) -> str:
