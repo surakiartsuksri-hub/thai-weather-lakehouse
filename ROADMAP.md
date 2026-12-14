@@ -11,7 +11,7 @@ documentation. Completion dates use Asia/Bangkok time.
   Convert validated bronze partitions to typed Silver Parquet with DuckDB.
   Include local and UTC timestamps, explicit measurement units and source
   lineage. Verify 72 unique city-hours after two sample runs.
-- [ ] **03 · Backfill a date range**<br>
+- [x] **03 · Backfill a date range** (2026-12-14)<br>
   Support inclusive start and end dates, bounded requests and a dry run.
   Demonstrate that resuming a failed range only fetches missing partitions.
 - [ ] **04 · Audit coverage and quality**<br>

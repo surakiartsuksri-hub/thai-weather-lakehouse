@@ -43,7 +43,10 @@ def read_partition(data_dir: Path, city: str, day: date) -> dict:
     return hourly
 
 
-def ingest(data_dir: Path, city: str, day: date, *, sample: bool = False) -> str:
+def ingest(
+    data_dir: Path, city: str, day: date, *, sample: bool = False, dry_run: bool = False
+) -> str:
+    """Verify existing data, or report missing data without fetching it in a dry run."""
     url = archive_url(city, day)
     if sample and day != SAMPLE_DAY:
         raise ValueError(f"sample is only available for {SAMPLE_DAY}")
@@ -51,6 +54,8 @@ def ingest(data_dir: Path, city: str, day: date, *, sample: bool = False) -> str
     if target.exists():
         read_partition(data_dir, city, day)
         return "cached"
+    if dry_run:
+        return "missing"
 
     raw = (SAMPLES / f"{city}.json").read_bytes() if sample else download(url)
     validate(raw, city, day)

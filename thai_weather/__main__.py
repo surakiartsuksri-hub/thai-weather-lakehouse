@@ -6,6 +6,7 @@ from datetime import date
 from http.client import HTTPException
 from pathlib import Path
 
+from .backfill import MAX_DAYS, run_backfill
 from .bronze import SAMPLE_DAY, ingest
 from .source import CITIES
 
@@ -19,10 +20,26 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--sample", action="store_true", help=f"replay {SAMPLE_DAY} offline")
     silver = commands.add_parser("silver", help="convert a Bronze day to hourly Parquet")
     silver.add_argument("--date", type=date.fromisoformat, required=True, metavar="YYYY-MM-DD")
-    for command in (load, silver):
+    backfill = commands.add_parser(
+        "backfill",
+        help="load a date range into Bronze and Silver",
+        description=f"Backfill up to {MAX_DAYS} days in Asia/Bangkok, including both dates.",
+    )
+    for flag in ("--start", "--end"):
+        backfill.add_argument(flag, type=date.fromisoformat, required=True, metavar="YYYY-MM-DD")
+    backfill.add_argument("--dry-run", action="store_true", help="plan without requests or writes")
+    for command in (load, silver, backfill):
         command.add_argument("--city", choices=CITIES, help="default: all cities")
         command.add_argument("--data-dir", type=Path, default=Path("data"))
     args = parser.parse_args(argv)
+    cities = [args.city] if args.city else list(CITIES)
+    if args.command == "backfill":
+        try:
+            return run_backfill(args.data_dir, cities, args.start, args.end, dry_run=args.dry_run)
+        except ValueError as exc:
+            parser.error(str(exc))
+        except ModuleNotFoundError:
+            parser.error("Backfill requires DuckDB. Run python -m pip install -r requirements.txt")
 
     errors = (OSError, ValueError, HTTPException)
     if args.command == "silver":
@@ -36,7 +53,6 @@ def main(argv: list[str] | None = None) -> int:
         errors += (duckdb.Error,)
 
     day = args.date or SAMPLE_DAY
-    cities = [args.city] if args.city else list(CITIES)
     failures = 0
     for city in cities:
         try:

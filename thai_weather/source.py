@@ -16,6 +16,7 @@ CITIES = {
 }
 UNITS = {"temperature_2m": "°C", "relative_humidity_2m": "%", "precipitation": "mm"}
 TIMEZONE = "Asia/Bangkok"
+MAX_ATTEMPTS = 3
 
 
 def archive_url(city: str, day: date) -> str:
@@ -34,15 +35,15 @@ def archive_url(city: str, day: date) -> str:
 
 def download(url: str) -> bytes:
     """Retry transient network and server errors at most twice."""
-    for attempt in range(3):
+    for attempt in range(MAX_ATTEMPTS):
         try:
             with urlopen(url, timeout=20) as response:
                 return response.read()
         except HTTPError as exc:
-            if exc.code not in {429, 500, 502, 503, 504} or attempt == 2:
+            if exc.code not in {429, 500, 502, 503, 504} or attempt == MAX_ATTEMPTS - 1:
                 raise
         except (URLError, TimeoutError):
-            if attempt == 2:
+            if attempt == MAX_ATTEMPTS - 1:
                 raise
         time.sleep(2**attempt)
     raise AssertionError("unreachable")

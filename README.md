@@ -59,6 +59,58 @@ python -m thai_weather silver --date 2025-09-02
 Use `--data-dir other-data` to isolate a run. A sample and a live request
 for the same city and day share a key within one data directory.
 
+## Backfill a date range
+
+คำสั่ง `backfill` ใช้โหลดข้อมูลย้อนหลังหลายวัน รวมวันแรกและวันสุดท้าย
+ลอง `--dry-run` เพื่อดูว่าขาดข้อมูลเมืองไหนและวันไหน โดยไม่เรียก API หรือเขียนไฟล์
+หากโหลดไม่ครบ ให้รันคำสั่งเดิมอีกครั้ง ระบบจะดาวน์โหลดเฉพาะข้อมูลที่ขาด
+
+Start with an offline preview after loading the sample. Use the same Python
+environment as above. In PowerShell you can replace `python` with
+`.\.venv\Scripts\python.exe`.
+
+```shell
+python -m thai_weather backfill --start 2025-09-01 --end 2025-09-02 --dry-run
+```
+
+If only the sample is present, all three cities are cached for 1 September.
+The second day needs three downloads. The preview checks the existing Bronze
+files without contacting Open-Meteo, writing files or running DuckDB.
+
+```text
+dry-run: 3 to fetch (at most 9 HTTP attempts), 3 cached, 0 failed, 6 city-days
+```
+
+Remove `--dry-run` to load the missing days and build hourly Parquet.
+Use `--city bangkok` to select one city. Both dates follow Asia/Bangkok time.
+
+```shell
+python -m thai_weather backfill --start 2025-09-01 --end 2025-09-02
+```
+
+- **Request limit.** One run covers up to 31 calendar days. With all three
+  cities that means at most 93 downloads, processed sequentially. Each
+  download has at most three attempts including retries. Split longer
+  ranges into consecutive batches.
+- **Recovery.** A failure reports the city, date and stage. The remaining
+  city-days still run. Retry the same command to reuse validated Bronze
+  files. Silver is rebuilt from every valid input, including cached inputs,
+  so a failed Parquet write can recover without a new download.
+- **Exit status.** Zero means success, 1 means at least one city-day failed,
+  and 2 indicates invalid arguments or missing dependencies. A corrupt
+  Bronze partition fails validation and stays in place for inspection.
+
+### Reproduce a partial failure offline
+
+```shell
+python -m unittest -v tests.test_backfill.BackfillTests.test_resume_downloads_only_failed_middle_day
+```
+
+This [test](tests/test_backfill.py) simulates a timeout on 1 September
+between two successful Bangkok downloads. The retry fetches only 1 September.
+A third run makes no requests. The three Parquet files still contain exactly
+72 distinct hourly timestamps.
+
 ## What's in the sample?
 
 The [three saved responses](examples/2025-09-01/) cover 1 September 2025 in
