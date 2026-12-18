@@ -28,11 +28,31 @@ def main(argv: list[str] | None = None) -> int:
     for flag in ("--start", "--end"):
         backfill.add_argument(flag, type=date.fromisoformat, required=True, metavar="YYYY-MM-DD")
     backfill.add_argument("--dry-run", action="store_true", help="plan without requests or writes")
-    for command in (load, silver, backfill):
+    audit = commands.add_parser(
+        "audit",
+        help="check Bronze and Silver offline",
+        description="Inspect one --date or an inclusive --start and --end range in Asia/Bangkok.",
+    )
+    period = audit.add_mutually_exclusive_group(required=True)
+    period.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    period.add_argument("--start", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    audit.add_argument("--end", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    for command in (load, silver, backfill, audit):
         command.add_argument("--city", choices=CITIES, help="default: all cities")
         command.add_argument("--data-dir", type=Path, default=Path("data"))
     args = parser.parse_args(argv)
     cities = [args.city] if args.city else list(CITIES)
+    if args.command == "audit":
+        if (args.start is None) != (args.end is None):
+            parser.error("use --date or supply both --start and --end")
+        if args.start and args.end < args.start:
+            parser.error("--end must be on or after --start")
+        try:
+            from .audit import run_audit
+        except ModuleNotFoundError:
+            parser.error("Audit requires DuckDB. Run python -m pip install -r requirements.txt")
+        return run_audit(args.data_dir, cities, args.date or args.start, args.date or args.end)
+
     if args.command == "backfill":
         try:
             return run_backfill(args.data_dir, cities, args.start, args.end, dry_run=args.dry_run)

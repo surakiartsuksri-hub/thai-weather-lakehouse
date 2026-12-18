@@ -14,7 +14,7 @@ documentation. Completion dates use Asia/Bangkok time.
 - [x] **03 · Backfill a date range** (2026-12-14)<br>
   Support inclusive start and end dates, bounded requests and a dry run.
   Demonstrate that resuming a failed range only fetches missing partitions.
-- [ ] **04 · Audit coverage and quality**<br>
+- [x] **04 · Audit coverage and quality** (2026-12-18)<br>
   Compare expected city-days against Bronze and Silver. Report missing
   partitions, duplicate keys, bad units and stale source checksums. Give
   failing checks a nonzero exit status.

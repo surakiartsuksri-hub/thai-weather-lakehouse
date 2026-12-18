@@ -71,12 +71,16 @@ def validate(raw: bytes, city: str, day: date) -> dict:
     if not isinstance(units, dict) or not isinstance(hourly, dict):
         raise ValueError("missing hourly data or units")
     times = [f"{day.isoformat()}T{hour:02d}:00" for hour in range(24)]
-    if units.get("time") != "iso8601" or hourly.get("time") != times:
+    stamps = hourly.get("time")
+    if isinstance(stamps, list) and all(isinstance(t, str) for t in stamps):
+        if len(set(stamps)) != len(stamps):
+            raise ValueError("duplicate local hour in hourly.time")
+    if units.get("time") != "iso8601" or stamps != times:
         raise ValueError(f"expected 24 ordered local hours on {day}")
 
     for metric, unit in UNITS.items():
         if units.get(metric) != unit:
-            raise ValueError(f"expected {unit} for {metric}")
+            raise ValueError(f"bad unit for {metric}: expected {unit}, got {units.get(metric)!r}")
         values = hourly.get(metric)
         if not isinstance(values, list) or len(values) != len(times):
             raise ValueError(f"expected 24 values for {metric}")

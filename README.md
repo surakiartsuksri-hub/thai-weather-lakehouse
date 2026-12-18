@@ -15,7 +15,7 @@ in the [roadmap](ROADMAP.md) adds a working capability with an offline test.
 ## Try it in one minute
 
 Run from the repository root with Python 3.12. Ingestion uses only the standard library.
-For Silver and the full test suite, install DuckDB and time zone data once.
+For Silver, the audit and the full test suite, install DuckDB and time zone data once.
 On Windows, the PowerShell commands below use the virtual environment directly.
 
 ```powershell
@@ -23,6 +23,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m thai_weather ingest --sample
 .\.venv\Scripts\python.exe -m thai_weather silver --date 2025-09-01
+.\.venv\Scripts\python.exe -m thai_weather audit --date 2025-09-01
 .\.venv\Scripts\python.exe examples/preview_hourly.py
 ```
 
@@ -33,6 +34,7 @@ commands. Create and activate the environment first if needed.
 python -m pip install -r requirements.txt
 python -m thai_weather ingest --sample
 python -m thai_weather silver --date 2025-09-01
+python -m thai_weather audit --date 2025-09-01
 python examples/preview_hourly.py
 ```
 
@@ -111,6 +113,49 @@ between two successful Bangkok downloads. The retry fetches only 1 September.
 A third run makes no requests. The three Parquet files still contain exactly
 72 distinct hourly timestamps.
 
+## Audit coverage and quality
+
+ใช้ `audit` ตรวจข้อมูลดิบและไฟล์ Parquet โดยไม่เรียก API หรือแก้ไขไฟล์
+ระบบจะแจ้งเมือง วันที่ และสาเหตุเมื่อข้อมูลขาดหาย มีชั่วโมงซ้ำ หน่วยผิด
+หรือข้อมูลใน Silver ไม่ตรงกับต้นฉบับใน Bronze
+
+Run the [audit](thai_weather/audit.py) after building the sample.
+It checks every expected city and date, including dates with no files in either layer.
+
+```shell
+python -m thai_weather audit --date 2025-09-01
+```
+
+```text
+2025-09-01  bangkok       PASS  24 hours
+2025-09-01  chiang-mai    PASS  24 hours
+2025-09-01  phuket        PASS  24 hours
+audit: 3 passed, 0 failed, 3 city-days checked
+```
+
+To check a backfill, supply both dates and optionally a city. The dates are
+inclusive in Asia/Bangkok. Use the same `--data-dir` as the load.
+
+```shell
+python -m thai_weather audit --start 2025-09-01 --end 2025-09-02 --city bangkok
+```
+
+With only the sample loaded, 2 September fails because both layers are
+missing. The command reports each issue on standard error and continues
+through the range. The summary counts each failed city-day once.
+Exit codes are `0` for a clean audit, `1` for failed checks and `2` for
+invalid arguments or a missing dependency.
+
+| Check | What to do if it fails |
+| --- | --- |
+| Bronze response, manifest, checksum, units and 24 ordered local hours | Inspect the raw files. Preserve any damaged partition separately before reloading the affected city and date. |
+| Silver columns, types, city, local hours, UTC conversion and unique city/UTC keys | Verify the Bronze input, then rebuild the affected Parquet file with `silver`. |
+| Silver source URL, SHA-256 and measurements for each hour | Compare the raw response with the intended source. Once Bronze is correct, rebuild Silver and rerun the audit. |
+
+The [offline tests](tests/test_audit.py) include a file with 24 rows but
+two midnight readings and no 01:00 reading. The audit reports both the
+duplicate key and the missing hour.
+
 ## What's in the sample?
 
 The [three saved responses](examples/2025-09-01/) cover 1 September 2025 in
@@ -132,6 +177,8 @@ flowchart LR
     C -->|Pass| D["Bronze · JSON + SHA-256"]
     C -->|Fail| E["Report city and date"]
     D -->|DuckDB| F["Silver · hourly Parquet"]
+    D --> H["Offline quality audit"]
+    F --> H
     F -. Planned .-> G["Gold · DuckDB SQL"]
 ```
 
