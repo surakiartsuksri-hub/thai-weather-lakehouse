@@ -32,3 +32,5 @@ jobs:
           python examples/preview_hourly.py
       - name: Audit the sample across both layers
         run: python -m thai_weather audit --date 2025-09-01
+      - name: Build and preview the daily weather view
+        run: python -m thai_weather gold --date 2025-09-01

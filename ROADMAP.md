@@ -18,7 +18,7 @@ documentation. Completion dates use Asia/Bangkok time.
   Compare expected city-days against Bronze and Silver. Report missing
   partitions, duplicate keys, bad units and stale source checksums. Give
   failing checks a nonzero exit status.
-- [ ] **05 · Model daily city metrics in SQL**<br>
+- [x] **05 · Model daily city metrics in SQL** (2026-12-19)<br>
   Build a DuckDB daily view for temperature, humidity and precipitation.
   Test the preceding-hour convention across midnight. Mark rain totals
   incomplete when the next midnight is unavailable.

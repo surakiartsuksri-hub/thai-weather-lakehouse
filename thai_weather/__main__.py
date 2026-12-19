@@ -37,11 +37,24 @@ def main(argv: list[str] | None = None) -> int:
     period.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD")
     period.add_argument("--start", type=date.fromisoformat, metavar="YYYY-MM-DD")
     audit.add_argument("--end", type=date.fromisoformat, metavar="YYYY-MM-DD")
-    for command in (load, silver, backfill, audit):
+    gold = commands.add_parser(
+        "gold",
+        help="build the daily weather view and preview city metrics",
+        description="Build daily_weather from all Silver files. City and date filter the preview.",
+    )
+    gold.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    for command in (load, silver, backfill, audit, gold):
         command.add_argument("--city", choices=CITIES, help="default: all cities")
         command.add_argument("--data-dir", type=Path, default=Path("data"))
     args = parser.parse_args(argv)
     cities = [args.city] if args.city else list(CITIES)
+    if args.command == "gold":
+        try:
+            from .gold import run_gold
+        except ModuleNotFoundError:
+            parser.error("Gold requires DuckDB. Run python -m pip install -r requirements.txt")
+        return run_gold(args.data_dir, args.city, args.date)
+
     if args.command == "audit":
         if (args.start is None) != (args.end is None):
             parser.error("use --date or supply both --start and --end")

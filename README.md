@@ -10,12 +10,12 @@ in the [roadmap](ROADMAP.md) adds a working capability with an offline test.
 ขั้นแรกเก็บข้อมูลต้นฉบับแยกตามเมืองและวันที่ จากนั้นใช้ DuckDB แปลงเป็น Parquet
 โดยแต่ละแถวเก็บข้อมูลรายชั่วโมงของเมืองหนึ่งเมือง
 หลังติดตั้งแพ็กเกจแล้ว ลองรันตามตัวอย่างด้านล่างได้แบบออฟไลน์
-คำสั่งสุดท้ายจะแสดงข้อมูลทั้ง 3 เมือง ณ เวลา 14.00 น. ของไทย
+สองคำสั่งสุดท้ายแสดงข้อมูลทั้ง 3 เมือง ณ เวลา 14.00 น. ของไทย และสรุปผลรายวัน
 
 ## Try it in one minute
 
 Run from the repository root with Python 3.12. Ingestion uses only the standard library.
-For Silver, the audit and the full test suite, install DuckDB and time zone data once.
+For Silver, Gold, the audit and the full test suite, install DuckDB and time zone data once.
 On Windows, the PowerShell commands below use the virtual environment directly.
 
 ```powershell
@@ -25,6 +25,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m thai_weather silver --date 2025-09-01
 .\.venv\Scripts\python.exe -m thai_weather audit --date 2025-09-01
 .\.venv\Scripts\python.exe examples/preview_hourly.py
+.\.venv\Scripts\python.exe -m thai_weather gold --date 2025-09-01
 ```
 
 On Linux or macOS, or with an activated virtual environment, use the following
@@ -36,11 +37,12 @@ python -m thai_weather ingest --sample
 python -m thai_weather silver --date 2025-09-01
 python -m thai_weather audit --date 2025-09-01
 python examples/preview_hourly.py
+python -m thai_weather gold --date 2025-09-01
 ```
 
 The [preview query](examples/preview_hourly.py) counts all rows and distinct
 city-hours before displaying the 14:00 readings. Try changing the hour to 0
-to see the UTC date roll back to 31 August. Repeating both pipeline commands
+to see the UTC date roll back to 31 August. Repeating the pipeline commands
 keeps the same count. Run `python -m unittest discover -v` in the environment
 to verify that behavior and check every measurement against the sample.
 
@@ -156,6 +158,51 @@ The [offline tests](tests/test_audit.py) include a file with 24 rows but
 two midnight readings and no 01:00 reading. The audit reports both the
 duplicate key and the missing hour.
 
+## Query daily weather in DuckDB
+
+คำสั่ง `gold` สร้างมุมมอง `daily_weather` ใน DuckDB โดยแต่ละแถวสรุปข้อมูลของหนึ่งเมือง
+ในหนึ่งวันตามเวลาไทย หากยังขาดข้อมูลฝนตอนเที่ยงคืนของวันถัดไป ยอดฝนจะเป็น `NULL`
+ส่วนค่า `0` หมายถึงข้อมูลครบและไม่มีฝนตก
+
+Run `python -m thai_weather gold` after building and auditing Silver. It creates
+two views in `data/gold/weather.duckdb`. The `silver_hourly` view reads the
+Parquet files directly. The [daily SQL model](thai_weather/sql/daily_weather.sql)
+groups them by city and local date. Both views see new Silver files on the
+next query. Rerun `gold` if you move the data directory, since the catalog
+stores the absolute path to Silver.
+
+| Daily metrics | Local readings used | Coverage fields |
+| --- | --- | --- |
+| Minimum, mean and maximum temperature (°C), mean relative humidity (%) | 00:00 through 23:00 on the selected date | `observation_hours`, `observations_complete` |
+| Total precipitation (mm) | 01:00 through 23:00 plus 00:00 the next day for the same city | `precipitation_hours`, `precipitation_complete` |
+
+Each precipitation reading belongs to the hour that just ended. For example,
+the reading at 00:00 on 2 September covers the final hour of 1 September.
+The offline sample has 24 temperature and humidity readings but only 23
+precipitation intervals for 1 September. Each group of metrics requires
+exactly 24 valid, distinct hourly readings. An incomplete group returns
+`NULL` for its metrics. A day with no observations has no row.
+
+For complete precipitation on 1 September, include 2 September in the live
+backfill. The optional `--city` and `--date` filters apply to the preview only.
+Use `--data-dir` on all commands if working outside the default directory.
+
+```shell
+python -m thai_weather backfill --start 2025-09-01 --end 2025-09-02
+python -m thai_weather audit --start 2025-09-01 --end 2025-09-02
+python -m thai_weather gold --date 2025-09-01 --city bangkok
+```
+
+Open `data/gold/weather.duckdb` in DuckDB to query unrounded values.
+
+```sql
+SELECT city, local_date, temperature_min_c, temperature_mean_c, temperature_max_c,
+       humidity_mean_pct, precipitation_total_mm, precipitation_complete
+FROM daily_weather
+WHERE local_date = DATE '2025-09-01'
+ORDER BY city;
+```
+
 ## What's in the sample?
 
 The [three saved responses](examples/2025-09-01/) cover 1 September 2025 in
@@ -179,7 +226,7 @@ flowchart LR
     D -->|DuckDB| F["Silver · hourly Parquet"]
     D --> H["Offline quality audit"]
     F --> H
-    F -. Planned .-> G["Gold · DuckDB SQL"]
+    F --> G["Gold · daily_weather view"]
 ```
 
 ### Bronze · Original responses
