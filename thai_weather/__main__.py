@@ -39,8 +39,13 @@ def main(argv: list[str] | None = None) -> int:
     audit.add_argument("--end", type=date.fromisoformat, metavar="YYYY-MM-DD")
     gold = commands.add_parser(
         "gold",
-        help="build the daily weather view and preview city metrics",
-        description="Build daily_weather from all Silver files. City and date filter the preview.",
+        help="build daily and rolling seven-day views and preview city metrics",
+        description="Build Gold views from all Silver files. City and date filter the preview.",
+    )
+    gold.add_argument(
+        "--weekly",
+        action="store_true",
+        help="show seven-day metrics and city ranks for windows ending on each selected date",
     )
     gold.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD")
     for command in (load, silver, backfill, audit, gold):
@@ -53,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
             from .gold import run_gold
         except ModuleNotFoundError:
             parser.error("Gold requires DuckDB. Run python -m pip install -r requirements.txt")
-        return run_gold(args.data_dir, args.city, args.date)
+        return run_gold(args.data_dir, args.city, args.date, weekly=args.weekly)
 
     if args.command == "audit":
         if (args.start is None) != (args.end is None):

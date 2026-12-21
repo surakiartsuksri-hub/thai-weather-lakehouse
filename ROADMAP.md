@@ -22,7 +22,7 @@ documentation. Completion dates use Asia/Bangkok time.
   Build a DuckDB daily view for temperature, humidity and precipitation.
   Test the preceding-hour convention across midnight. Mark rain totals
   incomplete when the next midnight is unavailable.
-- [ ] **06 · Compare cities over time**<br>
+- [x] **06 · Compare cities over time** (2026-12-21)<br>
   Add seven-day rolling metrics and city rankings. Prove that missing
   dates and tied ranks behave correctly on a small deterministic dataset.
 - [ ] **07 · Refresh only affected dates**<br>

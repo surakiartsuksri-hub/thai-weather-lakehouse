@@ -34,3 +34,7 @@ jobs:
         run: python -m thai_weather audit --date 2025-09-01
       - name: Build and preview the daily weather view
         run: python -m thai_weather gold --date 2025-09-01
+      - name: Check seven-day coverage and preview tied city rankings
+        run: |
+          python -m thai_weather gold --weekly --date 2025-09-01
+          python -m examples.preview_weekly

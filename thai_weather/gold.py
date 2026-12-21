@@ -7,11 +7,32 @@ from pathlib import Path
 import duckdb
 
 DAILY_SQL = Path(__file__).with_name("sql") / "daily_weather.sql"
+WEEKLY_SQL = DAILY_SQL.with_name("weekly_weather.sql")
 HOURLY_GLOB = "city=*/date=*/hourly.parquet"
+
+DAILY_PREVIEW = """
+    SELECT local_date, city,
+           observations_complete AS obs_complete,
+           round(temperature_min_c, 1) AS low_c,
+           round(temperature_mean_c, 1) AS mean_c,
+           round(temperature_max_c, 1) AS high_c,
+           round(humidity_mean_pct, 1) AS rh_pct,
+           round(precipitation_total_mm, 2) AS precip_mm,
+           precipitation_hours AS precip_hours,
+           precipitation_complete AS precip_complete
+    FROM daily_weather
+"""
+WEEKLY_PREVIEW = """
+    SELECT local_date, city, observation_days AS obs_days, precipitation_days AS precip_days,
+           temperature_mean_c AS mean_c, temperature_rank AS temp_rank,
+           humidity_mean_pct AS rh_pct, humidity_rank AS rh_rank,
+           precipitation_total_mm AS rain_mm, precipitation_rank AS rain_rank
+    FROM weekly_weather
+"""
 
 
 def build_gold(data_dir: Path) -> Path:
-    """Register both views together. The catalog keeps a live reference to Silver."""
+    """Register all views together. The catalog keeps a live reference to Silver."""
     silver = (data_dir / "silver").resolve()
     if not any(silver.glob(HOURLY_GLOB)):
         raise FileNotFoundError("No Silver files found. Run silver or backfill first.")
@@ -24,34 +45,27 @@ def build_gold(data_dir: Path) -> Path:
             "silver_hourly", replace=True
         )
         db.execute(DAILY_SQL.read_text(encoding="utf-8"))
+        db.execute(WEEKLY_SQL.read_text(encoding="utf-8"))
         db.execute("COMMIT")
     return catalog
 
 
-def run_gold(data_dir: Path, city: str | None, day: date | None) -> int:
-    """Filter only the preview so the next midnight can contribute to today's total."""
+def run_gold(data_dir: Path, city: str | None, day: date | None, *, weekly: bool = False) -> int:
+    """Apply preview filters after computing midnight totals, windows and city ranks."""
     try:
         catalog = build_gold(data_dir)
         with duckdb.connect(str(catalog), read_only=True) as db:
             result = db.sql(
-                """
-                SELECT local_date, city,
-                       observations_complete AS obs_complete,
-                       round(temperature_min_c, 1) AS low_c,
-                       round(temperature_mean_c, 1) AS mean_c,
-                       round(temperature_max_c, 1) AS high_c,
-                       round(humidity_mean_pct, 1) AS rh_pct,
-                       round(precipitation_total_mm, 2) AS precip_mm,
-                       precipitation_hours AS precip_hours,
-                       precipitation_complete AS precip_complete
-                FROM daily_weather
+                (WEEKLY_PREVIEW if weekly else DAILY_PREVIEW)
+                + """
                 WHERE ($city IS NULL OR city = $city)
                   AND ($day IS NULL OR local_date = $day)
                 ORDER BY local_date, city
                 """,
                 params={"city": city, "day": day},
             )
-            print(f"daily_weather in {catalog}")
+            view = "weekly_weather" if weekly else "daily_weather"
+            print(f"{view} in {catalog}")
             result.show(max_width=140)
     except (OSError, duckdb.Error) as exc:
         print(f"gold failed: {exc}", file=sys.stderr)

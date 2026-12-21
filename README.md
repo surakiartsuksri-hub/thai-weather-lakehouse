@@ -11,6 +11,7 @@ in the [roadmap](ROADMAP.md) adds a working capability with an offline test.
 โดยแต่ละแถวเก็บข้อมูลรายชั่วโมงของเมืองหนึ่งเมือง
 หลังติดตั้งแพ็กเกจแล้ว ลองรันตามตัวอย่างด้านล่างได้แบบออฟไลน์
 สองคำสั่งสุดท้ายแสดงข้อมูลทั้ง 3 เมือง ณ เวลา 14.00 น. ของไทย และสรุปผลรายวัน
+หากอยากลองจัดอันดับเมืองด้วยข้อมูลจำลอง ดู[ตัวอย่างเปรียบเทียบย้อนหลัง 7 วัน](#compare-cities-over-seven-days)
 
 ## Try it in one minute
 
@@ -165,10 +166,11 @@ duplicate key and the missing hour.
 ส่วนค่า `0` หมายถึงข้อมูลครบและไม่มีฝนตก
 
 Run `python -m thai_weather gold` after building and auditing Silver. It creates
-two views in `data/gold/weather.duckdb`. The `silver_hourly` view reads the
+three views in `data/gold/weather.duckdb`. The `silver_hourly` view reads the
 Parquet files directly. The [daily SQL model](thai_weather/sql/daily_weather.sql)
-groups them by city and local date. Both views see new Silver files on the
-next query. Rerun `gold` if you move the data directory, since the catalog
+groups them by city and local date. The `weekly_weather` view compares cities
+over seven days. All views see new Silver files on the next query.
+Rerun `gold` if you move the data directory, since the catalog
 stores the absolute path to Silver.
 
 | Daily metrics | Local readings used | Coverage fields |
@@ -203,6 +205,53 @@ WHERE local_date = DATE '2025-09-01'
 ORDER BY city;
 ```
 
+## Compare cities over seven days
+
+ใช้ `gold --weekly` เพื่อดูอุณหภูมิเฉลี่ย ความชื้นสัมพัทธ์เฉลี่ย และปริมาณฝนสะสม
+ของวันสิ้นสุดที่เลือกกับ 6 วันก่อนหน้า ระบบจัดอันดับแต่ละตัวแปรแยกกันจากมากไปน้อย
+ถ้าข้อมูลตัวแปรใดไม่ครบ 7 วัน ค่าและอันดับของตัวแปรนั้นจะแสดงเป็น `NULL`
+
+Try the [offline example](examples/preview_weekly.py) from the repository root.
+It uses synthetic daily readings in memory and leaves your lakehouse untouched.
+
+```powershell
+.\.venv\Scripts\python.exe -m examples.preview_weekly
+```
+
+Phuket has no reading for 2 September. On 8 September, only six dates fall
+inside its window. On 9 September, the window covers 3–9 September and Phuket
+ties Bangkok at 31.00 °C. Chiang Mai takes second place.
+
+To compare ERA5 data for 1–7 September, include 8 September for the final
+midnight precipitation reading. These commands use a separate data directory.
+
+```shell
+python -m thai_weather backfill --start 2025-09-01 --end 2025-09-08 --data-dir data/weekly-demo
+python -m thai_weather audit --start 2025-09-01 --end 2025-09-08 --data-dir data/weekly-demo
+python -m thai_weather gold --weekly --date 2025-09-07 --data-dir data/weekly-demo
+```
+
+The [weekly SQL model](thai_weather/sql/weekly_weather.sql) keeps one row per
+observed city and local date. A calendar `RANGE` prevents an older reading
+from filling a gap. The single-day offline sample alone yields no full windows.
+
+| Preview columns | Meaning |
+| --- | --- |
+| `obs_days`, `precip_days` | Days with complete observations and days with complete precipitation data. Dry days count toward precipitation coverage. |
+| `mean_c`, `rh_pct`, `rain_mm` | Seven-day mean temperature (°C), mean relative humidity (%) and total precipitation (mm). Each requires seven complete days for its group. |
+| `temp_rank`, `rh_rank`, `rain_rank` | Highest value ranks first among cities with complete data for that metric on that date. Values rounded to two decimals share a rank when equal. `DENSE_RANK` gives 1, 1, 2 for a tie at the top. |
+
+Adding `--city phuket` filters the preview after ranking all eligible cities.
+To see the same comparison in `data/weekly-demo/gold/weather.duckdb`, run
+
+```sql
+SELECT city, temperature_mean_c, temperature_rank,
+       humidity_mean_pct, humidity_rank, precipitation_total_mm, precipitation_rank
+FROM weekly_weather
+WHERE local_date = DATE '2025-09-07'
+ORDER BY temperature_rank, city;
+```
+
 ## What's in the sample?
 
 The [three saved responses](examples/2025-09-01/) cover 1 September 2025 in
@@ -227,6 +276,7 @@ flowchart LR
     D --> H["Offline quality audit"]
     F --> H
     F --> G["Gold · daily_weather view"]
+    G --> I["Gold · weekly_weather view"]
 ```
 
 ### Bronze · Original responses
