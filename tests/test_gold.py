@@ -12,7 +12,7 @@ import duckdb
 
 from thai_weather.__main__ import main
 from thai_weather.bronze import SAMPLE_DAY, SAMPLES, ingest
-from thai_weather.gold import DAILY_SQL, build_gold
+from thai_weather.gold import DAILY_SQL, build_gold, register_model
 from thai_weather.silver import build_hourly
 from thai_weather.source import CITIES
 
@@ -26,7 +26,7 @@ class DailyWeatherTests(unittest.TestCase):
                 relative_humidity_2m_pct DOUBLE, precipitation_1h_mm DOUBLE
             )
         """)
-        self.db.execute(DAILY_SQL.read_text(encoding="utf-8"))
+        register_model(self.db, DAILY_SQL)
         self.start = datetime(2025, 12, 31)
         # The first 100 mm belongs to the previous day. Hours 01-23 contribute 23 mm.
         self.db.executemany(

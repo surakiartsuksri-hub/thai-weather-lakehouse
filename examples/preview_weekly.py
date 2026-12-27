@@ -2,7 +2,7 @@
 
 import duckdb
 
-from thai_weather.gold import WEEKLY_PREVIEW, WEEKLY_SQL
+from thai_weather.gold import WEEKLY_PREVIEW, WEEKLY_SQL, register_model
 
 
 def load_example(db: duckdb.DuckDBPyConnection) -> None:
@@ -27,7 +27,7 @@ def load_example(db: duckdb.DuckDBPyConnection) -> None:
 def main() -> None:
     with duckdb.connect() as db:
         load_example(db)
-        db.execute(WEEKLY_SQL.read_text(encoding="utf-8"))
+        register_model(db, WEEKLY_SQL)
         print("Synthetic example. Phuket lacks 2 September and ties Bangkok for heat on 9 September.")
         db.sql(WEEKLY_PREVIEW + """
             WHERE local_date >= DATE '2025-09-08'

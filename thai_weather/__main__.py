@@ -48,10 +48,23 @@ def main(argv: list[str] | None = None) -> int:
         help="show seven-day metrics and city ranks for windows ending on each selected date",
     )
     gold.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    refresh = commands.add_parser(
+        "refresh",
+        help="update daily and weekly snapshots from local Bronze and Silver partitions",
+    )
+    refresh.add_argument("--full", action="store_true", help="rebuild the entire snapshot")
+    refresh.add_argument("--data-dir", type=Path, default=Path("data"))
     for command in (load, silver, backfill, audit, gold):
         command.add_argument("--city", choices=CITIES, help="default: all cities")
         command.add_argument("--data-dir", type=Path, default=Path("data"))
     args = parser.parse_args(argv)
+    if args.command == "refresh":
+        try:
+            from .refresh import run_refresh
+        except ModuleNotFoundError:
+            parser.error("Refresh requires DuckDB. Run python -m pip install -r requirements.txt")
+        return run_refresh(args.data_dir, full=args.full)
+
     cities = [args.city] if args.city else list(CITIES)
     if args.command == "gold":
         try:

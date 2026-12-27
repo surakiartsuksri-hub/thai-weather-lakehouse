@@ -38,3 +38,7 @@ jobs:
         run: |
           python -m thai_weather gold --weekly --date 2025-09-01
           python -m examples.preview_weekly
+      - name: Publish a snapshot and replay unchanged sources
+        run: |
+          python -m thai_weather refresh
+          python -m thai_weather refresh

@@ -31,6 +31,13 @@ WEEKLY_PREVIEW = """
 """
 
 
+def register_model(db: duckdb.DuckDBPyConnection, model: Path, *, temporary: bool = False) -> None:
+    """Run the same SELECT over live files or the inputs of an incremental batch."""
+    scope = "TEMP" if temporary else ""
+    query = model.read_text(encoding="utf-8")
+    db.execute(f'CREATE OR REPLACE {scope} VIEW "{model.stem}" AS {query}')
+
+
 def build_gold(data_dir: Path) -> Path:
     """Register all views together. The catalog keeps a live reference to Silver."""
     silver = (data_dir / "silver").resolve()
@@ -44,8 +51,8 @@ def build_gold(data_dir: Path) -> Path:
         db.read_parquet(str(silver / HOURLY_GLOB), hive_partitioning=False).create_view(
             "silver_hourly", replace=True
         )
-        db.execute(DAILY_SQL.read_text(encoding="utf-8"))
-        db.execute(WEEKLY_SQL.read_text(encoding="utf-8"))
+        register_model(db, DAILY_SQL)
+        register_model(db, WEEKLY_SQL)
         db.execute("COMMIT")
     return catalog
 

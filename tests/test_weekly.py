@@ -13,7 +13,7 @@ import duckdb
 from examples.preview_weekly import load_example
 from thai_weather.__main__ import main
 from thai_weather.bronze import SAMPLE_DAY, SAMPLES, ingest
-from thai_weather.gold import WEEKLY_SQL, build_gold
+from thai_weather.gold import WEEKLY_SQL, build_gold, register_model
 from thai_weather.silver import build_hourly
 
 
@@ -21,7 +21,7 @@ class WeeklyWeatherTests(unittest.TestCase):
     def setUp(self):
         self.db = self.enterContext(duckdb.connect())
         load_example(self.db)
-        self.db.execute(WEEKLY_SQL.read_text(encoding="utf-8"))
+        register_model(self.db, WEEKLY_SQL)
 
     def metrics(self, city, day):
         return self.db.execute("""

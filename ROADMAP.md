@@ -25,7 +25,7 @@ documentation. Completion dates use Asia/Bangkok time.
 - [x] **06 · Compare cities over time** (2026-12-21)<br>
   Add seven-day rolling metrics and city rankings. Prove that missing
   dates and tied ranks behave correctly on a small deterministic dataset.
-- [ ] **07 · Refresh only affected dates**<br>
+- [x] **07 · Refresh only affected dates** (2026-12-27)<br>
   Track processed source hashes and rebuild affected dates plus dependent
   windows. Compare incremental results with a clean rebuild after a late
   arrival or a corrected input.

@@ -1,6 +1,5 @@
 -- Each daily_weather row represents one city and local date. Count complete
 -- days inside a calendar window so an older reading cannot fill a date gap.
-CREATE OR REPLACE VIEW weekly_weather AS
 WITH rolling AS (
     SELECT
         city,

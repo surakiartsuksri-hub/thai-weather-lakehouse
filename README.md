@@ -252,6 +252,76 @@ WHERE local_date = DATE '2025-09-07'
 ORDER BY temperature_rank, city;
 ```
 
+## Refresh only affected dates
+
+คำสั่ง `refresh` บันทึกผลรายวันและผลย้อนหลัง 7 วันลงใน DuckDB
+เมื่อมีข้อมูลใหม่หรือแก้ข้อมูลเก่า ระบบจะคำนวณเฉพาะช่วงที่ได้รับผลกระทบ
+ลองรันสองครั้งหลังสร้างและตรวจสอบข้อมูลตัวอย่าง ครั้งที่สองจะเห็นเลขศูนย์ทั้งสามช่อง
+
+After the offline quick start, run the [refresh command](thai_weather/refresh.py)
+twice from the repository root. It works without network access.
+
+```powershell
+.\.venv\Scripts\python.exe -m thai_weather refresh
+.\.venv\Scripts\python.exe -m thai_weather refresh
+```
+
+With only the sample and no previous snapshot, the two runs print
+
+```text
+refresh: 3 changed sources, 3 changed daily rows, 3 weekly rows written
+refresh: 0 changed sources, 0 changed daily rows, 0 weekly rows written
+```
+
+In `data/gold/weather.duckdb`, the live views created by `gold` read current
+Silver files. The tables under `snapshot` show the last successful refresh.
+They remain queryable while new data is being prepared. Weekly rows include
+coverage counts even before seven days are available.
+
+```sql
+SELECT city, local_date, temperature_mean_c, precipitation_total_mm
+FROM snapshot.daily_weather ORDER BY local_date, city;
+
+SELECT city, local_date, observation_days, precipitation_days, temperature_rank
+FROM snapshot.weekly_weather ORDER BY local_date, city;
+```
+
+### How the refresh works
+
+1. Each run inventories the whole data directory, verifies Bronze responses
+   and compares the SHA-256 hashes of the original JSON and Parquet files
+   with `snapshot.processed_sources`. Changed files must pass the Silver
+   checks against Bronze. Unchanged files still incur the cost of hashing.
+2. For a changed city and day, the daily model checks that day and the day
+   before it. A corrected midnight reading can change the previous day's rain.
+   Only daily rows that differ are inserted, updated or removed.
+3. Each changed daily row affects seven possible window end dates, starting
+   on that date. The weekly model reads six days of prior history and
+   recalculates all cities on those end dates because rankings are shared.
+   Overlapping windows are written once.
+4. DuckDB commits both tables and their hashes in one transaction. A failure
+   leaves the last successful snapshot in place. Fix the input and retry.
+
+Finish loading files before running `refresh`. Use the same `--data-dir`
+for all commands. A missing layer, invalid manifest or stale Silver file
+stops publication. For a verified Bronze correction, rebuild the corresponding
+Silver file and rerun `audit` and `refresh`. Removing both partition folders
+retracts that city-day. An entirely empty input directory is rejected.
+Use `python -m thai_weather refresh --full` after changing the SQL models
+to rebuild the three snapshot tables from scratch.
+
+### Reproduce a late arrival offline
+
+```shell
+python -m unittest -v tests.test_refresh.RefreshTests.test_late_partition_and_correction_match_full_rebuild_and_rerank_peers
+```
+
+This [test](tests/test_refresh.py) loads 16 days for two cities with Bangkok
+missing on 8 September. Adding that date completes the 7 September rain total
+and updates 16 weekly rows across both cities for 7–14 September. A later
+temperature-only correction updates one daily row and 14 weekly rows.
+Each result is checked against the live views and a full rebuild.
+
 ## What's in the sample?
 
 The [three saved responses](examples/2025-09-01/) cover 1 September 2025 in
@@ -277,6 +347,9 @@ flowchart LR
     F --> H
     F --> G["Gold · daily_weather view"]
     G --> I["Gold · weekly_weather view"]
+    D --> J["Refresh · compare source hashes"]
+    F --> J
+    J --> K["Gold · daily and weekly snapshot tables"]
 ```
 
 ### Bronze · Original responses
