@@ -9,7 +9,8 @@ in the [roadmap](ROADMAP.md) adds a working capability with an offline test.
 โปรเจกต์นี้รวบรวมข้อมูลอากาศรายชั่วโมงของกรุงเทพฯ เชียงใหม่ และภูเก็ต
 ขั้นแรกเก็บข้อมูลต้นฉบับแยกตามเมืองและวันที่ จากนั้นใช้ DuckDB แปลงเป็น Parquet
 โดยแต่ละแถวเก็บข้อมูลรายชั่วโมงของเมืองหนึ่งเมือง
-หลังติดตั้งแพ็กเกจแล้ว ลองรันตามตัวอย่างด้านล่างได้แบบออฟไลน์
+หลังติดตั้งแพ็กเกจแล้ว ใช้ `run --sample` เพื่อรันทุกขั้นตอนแบบออฟไลน์
+ดูเวลา จำนวนข้อมูล และข้อผิดพลาดของแต่ละขั้นตอนได้ในไฟล์ JSON ที่โฟลเดอร์ `data/runs/`
 สองคำสั่งสุดท้ายแสดงข้อมูลทั้ง 3 เมือง ณ เวลา 14.00 น. ของไทย และสรุปผลรายวัน
 หากอยากลองจัดอันดับเมืองด้วยข้อมูลจำลอง ดู[ตัวอย่างเปรียบเทียบย้อนหลัง 7 วัน](#compare-cities-over-seven-days)
 
@@ -22,9 +23,7 @@ On Windows, the PowerShell commands below use the virtual environment directly.
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m thai_weather ingest --sample
-.\.venv\Scripts\python.exe -m thai_weather silver --date 2025-09-01
-.\.venv\Scripts\python.exe -m thai_weather audit --date 2025-09-01
+.\.venv\Scripts\python.exe -m thai_weather run --sample
 .\.venv\Scripts\python.exe examples/preview_hourly.py
 .\.venv\Scripts\python.exe -m thai_weather gold --date 2025-09-01
 ```
@@ -34,9 +33,7 @@ commands. Create and activate the environment first if needed.
 
 ```shell
 python -m pip install -r requirements.txt
-python -m thai_weather ingest --sample
-python -m thai_weather silver --date 2025-09-01
-python -m thai_weather audit --date 2025-09-01
+python -m thai_weather run --sample
 python examples/preview_hourly.py
 python -m thai_weather gold --date 2025-09-01
 ```
@@ -51,8 +48,81 @@ to verify that behavior and check every measurement against the sample.
 72 rows, 72 unique city-hours
 ```
 
-For a live run, choose a historical date at least a week in the past to allow
-for ERA5 publication lag. Omit `--city` to load all cities.
+## Run and observe the pipeline
+
+The [pipeline](thai_weather/pipeline.py) processes all three cities by default.
+For a live run, choose a date at least a week in the past to allow for ERA5
+publication lag. Choose one date or up to 31 consecutive local dates. Include
+the next day when you need the last midnight precipitation reading.
+
+```shell
+python -m thai_weather run --date 2025-09-02 --city bangkok
+python -m thai_weather run --start 2025-09-01 --end 2025-09-08 --data-dir data/weekly-demo
+```
+
+| Stage | What to look for in the run log |
+| --- | --- |
+| `ingest` | Count of newly written and validated cached Bronze responses. The offline sample covers 1 September 2025. |
+| `transform` | Count of written and reused Silver files. A file is reused only if it passes the checks against Bronze. |
+| `audit` | City-days that passed and the total number of verified hourly rows. The sample has 3 city-days and 72 rows. |
+| `publish` | Changed source files by city-day, changed daily rows and weekly rows written by the [incremental refresh](#refresh-only-affected-dates). |
+
+The first three stages cover the selected dates and cities. Publication checks
+the **whole data directory** because rainfall and rankings depend on other
+partitions. It commits the live view definitions and snapshot updates in one
+transaction in `data/gold/weather.duckdb`. Read `snapshot.daily_weather` and
+`snapshot.weekly_weather` for the last successful publication. Live views
+read current Silver files, including files written during a later failed run.
+
+Each attempt prints its own JSON path under `data/runs/`. The log records the
+selection, UTC start and finish times, overall status, and each stage's
+`elapsed_ms`, `counts` and `failures`. A partition failure includes its city
+and date. A hard interruption can leave the active stage marked `running`.
+To inspect the latest attempt in PowerShell, use
+
+```powershell
+$latest = Get-ChildItem .\data\runs\*.json | Sort-Object Name -Descending | Select-Object -First 1
+$run = Get-Content -LiteralPath $latest.FullName -Raw | ConvertFrom-Json
+$run.stages | Format-Table name, status, elapsed_ms, counts
+$run.stages.failures
+```
+
+### Restart after a failure
+
+หากขั้นตอนใดล้มเหลว ระบบจะข้ามขั้นตอนถัดไป ให้ดูสาเหตุใน `failures`
+แก้ปัญหาแล้วรันคำสั่งเดิมอีกครั้ง ระบบจะใช้ไฟล์เดิมที่ผ่านการตรวจสอบและแยกบันทึกแต่ละรอบ
+
+The command finishes independent city-days in the failing stage, skips later
+stages and exits with code 1. Invalid options exit with code 2. Fix the cause
+and repeat the same command with the same `--data-dir`. A retry validates
+existing data, fetches only missing Bronze partitions, and rebuilds missing
+or invalid Silver partitions. A damaged Bronze input requires inspection.
+
+Run the [offline recovery demo](examples/restart_pipeline.py) in a temporary
+directory with the following command.
+
+```shell
+python -m examples.restart_pipeline
+```
+
+The example deliberately blocks Chiang Mai's Silver file. The first attempt
+reports one failure and skips audit and publication. The retry reuses three
+Bronze responses and two Silver files, writes one Silver file, verifies all
+72 hours and publishes successfully. The example cleans up its own files.
+
+### Run individual stages
+
+To step through the offline sample manually, use
+
+```shell
+python -m thai_weather ingest --sample
+python -m thai_weather silver --date 2025-09-01
+python -m thai_weather audit --date 2025-09-01
+python -m thai_weather gold --date 2025-09-01
+python -m thai_weather refresh
+```
+
+For a live download, omit `--city` to load all cities.
 
 ```shell
 python -m thai_weather ingest --date 2025-09-02 --city bangkok
@@ -266,7 +336,9 @@ twice from the repository root. It works without network access.
 .\.venv\Scripts\python.exe -m thai_weather refresh
 ```
 
-With only the sample and no previous snapshot, the two runs print
+The quick start already published a snapshot, so both calls should report
+zero changes. If you built only Bronze and Silver from the sample, the first
+call creates the snapshot and the second reuses it.
 
 ```text
 refresh: 3 changed sources, 3 changed daily rows, 3 weekly rows written
@@ -349,6 +421,7 @@ flowchart LR
     G --> I["Gold · weekly_weather view"]
     D --> J["Refresh · compare source hashes"]
     F --> J
+    H -->|Passed in run| J
     J --> K["Gold · daily and weekly snapshot tables"]
 ```
 

@@ -108,6 +108,23 @@ def check_silver(
     return sorted(issues)
 
 
+def audit_partition(
+    db: duckdb.DuckDBPyConnection,
+    data_dir: Path,
+    city: str,
+    day: date,
+    seen: set[tuple[str, datetime]],
+) -> list[str]:
+    """Return all issues for one city-day, sharing duplicate detection across the run."""
+    hourly, digest, issues = check_bronze(partition(data_dir, city, day), city, day)
+    path = hourly_path(data_dir, city, day)
+    try:
+        issues.extend(check_silver(db, path, city, day, hourly, digest, seen))
+    except (duckdb.Error, OSError, ValueError, OverflowError) as exc:
+        issues.append(f"Silver unreadable: {exc}")
+    return issues
+
+
 def run_audit(data_dir: Path, cities: list[str], start: date, end: date) -> int:
     """Visit expected paths, including days missing from both layers."""
     seen = set()
@@ -117,12 +134,7 @@ def run_audit(data_dir: Path, cities: list[str], start: date, end: date) -> int:
         for offset in range((end - start).days + 1):
             day = start + timedelta(days=offset)
             for city in cities:
-                hourly, digest, issues = check_bronze(partition(data_dir, city, day), city, day)
-                path = hourly_path(data_dir, city, day)
-                try:
-                    issues.extend(check_silver(db, path, city, day, hourly, digest, seen))
-                except (duckdb.Error, OSError, ValueError, OverflowError) as exc:
-                    issues.append(f"Silver unreadable: {exc}")
+                issues = audit_partition(db, data_dir, city, day, seen)
                 if issues:
                     failed += 1
                     for issue in issues:

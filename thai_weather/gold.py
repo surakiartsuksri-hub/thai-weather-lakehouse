@@ -38,21 +38,25 @@ def register_model(db: duckdb.DuckDBPyConnection, model: Path, *, temporary: boo
     db.execute(f'CREATE OR REPLACE {scope} VIEW "{model.stem}" AS {query}')
 
 
+def register_live_views(db: duckdb.DuckDBPyConnection, data_dir: Path) -> None:
+    """Register the Parquet scan and both SQL models inside the caller's transaction."""
+    silver = (data_dir / "silver").resolve()
+    db.read_parquet(str(silver / HOURLY_GLOB), hive_partitioning=False).create_view(
+        "silver_hourly", replace=True
+    )
+    register_model(db, DAILY_SQL)
+    register_model(db, WEEKLY_SQL)
+
+
 def build_gold(data_dir: Path) -> Path:
     """Register all views together. The catalog keeps a live reference to Silver."""
-    silver = (data_dir / "silver").resolve()
-    if not any(silver.glob(HOURLY_GLOB)):
+    if not any((data_dir / "silver").glob(HOURLY_GLOB)):
         raise FileNotFoundError("No Silver files found. Run silver or backfill first.")
-
     catalog = data_dir / "gold" / "weather.duckdb"
     catalog.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(catalog)) as db:
         db.execute("BEGIN TRANSACTION")
-        db.read_parquet(str(silver / HOURLY_GLOB), hive_partitioning=False).create_view(
-            "silver_hourly", replace=True
-        )
-        register_model(db, DAILY_SQL)
-        register_model(db, WEEKLY_SQL)
+        register_live_views(db, data_dir)
         db.execute("COMMIT")
     return catalog
 

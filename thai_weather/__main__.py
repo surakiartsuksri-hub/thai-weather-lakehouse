@@ -6,7 +6,7 @@ from datetime import date
 from http.client import HTTPException
 from pathlib import Path
 
-from .backfill import MAX_DAYS, run_backfill
+from .backfill import MAX_DAYS, backfill_days, run_backfill
 from .bronze import SAMPLE_DAY, ingest
 from .source import CITIES
 
@@ -33,10 +33,18 @@ def main(argv: list[str] | None = None) -> int:
         help="check Bronze and Silver offline",
         description="Inspect one --date or an inclusive --start and --end range in Asia/Bangkok.",
     )
-    period = audit.add_mutually_exclusive_group(required=True)
-    period.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD")
-    period.add_argument("--start", type=date.fromisoformat, metavar="YYYY-MM-DD")
-    audit.add_argument("--end", type=date.fromisoformat, metavar="YYYY-MM-DD")
+    run = commands.add_parser(
+        "run",
+        help="ingest, transform, audit and publish with a JSON run log",
+        description=f"Replay the sample or process up to {MAX_DAYS} local dates, inclusive.",
+    )
+    for command in (audit, run):
+        period = command.add_mutually_exclusive_group(required=True)
+        period.add_argument("--date", type=date.fromisoformat, metavar="YYYY-MM-DD")
+        period.add_argument("--start", type=date.fromisoformat, metavar="YYYY-MM-DD")
+        if command is run:
+            period.add_argument("--sample", action="store_true", help=f"replay {SAMPLE_DAY} offline")
+        command.add_argument("--end", type=date.fromisoformat, metavar="YYYY-MM-DD")
     gold = commands.add_parser(
         "gold",
         help="build daily and rolling seven-day views and preview city metrics",
@@ -54,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     refresh.add_argument("--full", action="store_true", help="rebuild the entire snapshot")
     refresh.add_argument("--data-dir", type=Path, default=Path("data"))
-    for command in (load, silver, backfill, audit, gold):
+    for command in (load, silver, backfill, audit, gold, run):
         command.add_argument("--city", choices=CITIES, help="default: all cities")
         command.add_argument("--data-dir", type=Path, default=Path("data"))
     args = parser.parse_args(argv)
@@ -73,11 +81,23 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("Gold requires DuckDB. Run python -m pip install -r requirements.txt")
         return run_gold(args.data_dir, args.city, args.date, weekly=args.weekly)
 
-    if args.command == "audit":
+    if args.command in ("audit", "run"):
         if (args.start is None) != (args.end is None):
             parser.error("use --date or supply both --start and --end")
         if args.start and args.end < args.start:
             parser.error("--end must be on or after --start")
+        if args.command == "run":
+            try:
+                from .pipeline import run_pipeline
+            except ModuleNotFoundError:
+                parser.error("The pipeline requires DuckDB. Run python -m pip install -r requirements.txt")
+            day = SAMPLE_DAY if args.sample else args.date
+            try:
+                days = backfill_days(day or args.start, day or args.end)
+            except ValueError as exc:
+                parser.error(str(exc))
+            return run_pipeline(args.data_dir, cities, days, sample=args.sample)
+
         try:
             from .audit import run_audit
         except ModuleNotFoundError:

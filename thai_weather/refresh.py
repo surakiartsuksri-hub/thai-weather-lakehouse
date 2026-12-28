@@ -10,7 +10,7 @@ import duckdb
 
 from .audit import check_silver
 from .bronze import read_verified
-from .gold import DAILY_SQL, WEEKLY_SQL, register_model
+from .gold import DAILY_SQL, WEEKLY_SQL, register_live_views, register_model
 from .silver import hourly_path
 from .source import CITIES
 
@@ -120,8 +120,8 @@ def _weekly(db: duckdb.DuckDBPyConnection) -> int:
     """).fetchone()[0]
 
 
-def refresh(data_dir: Path, *, full: bool = False) -> RefreshResult:
-    """Keep live views independent of the last successfully published snapshot."""
+def refresh(data_dir: Path, *, full: bool = False, publish_views: bool = False) -> RefreshResult:
+    """Optionally publish the live view definitions in the snapshot transaction."""
     keys = _inventory(data_dir)
     catalog = data_dir / "gold" / "weather.duckdb"
     catalog.parent.mkdir(parents=True, exist_ok=True)
@@ -146,9 +146,12 @@ def refresh(data_dir: Path, *, full: bool = False) -> RefreshResult:
             for city, day, source, silver in db.execute("FROM snapshot.processed_sources").fetchall()
         }
         current = _check_inputs(db, data_dir, keys, previous)
+        if publish_views:
+            # Register persistent views before the batch creates temporary namesakes.
+            register_live_views(db, data_dir)
         changed = {k for k in keys | previous.keys() if previous.get(k) != current.get(k)}
         if not changed:
-            db.execute("ROLLBACK")
+            db.execute("COMMIT" if publish_views else "ROLLBACK")
             return RefreshResult(0, 0, 0)
 
         db.execute("CREATE TEMP TABLE changes AS FROM snapshot.processed_sources LIMIT 0")

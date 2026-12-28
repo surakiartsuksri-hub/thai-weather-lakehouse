@@ -42,3 +42,7 @@ jobs:
         run: |
           python -m thai_weather refresh
           python -m thai_weather refresh
+      - name: Run the complete sample and demonstrate recovery offline
+        run: |
+          python -m thai_weather run --sample --data-dir data/pipeline-demo
+          python -m examples.restart_pipeline
