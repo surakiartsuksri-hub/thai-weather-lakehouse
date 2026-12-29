@@ -62,10 +62,25 @@ def main(argv: list[str] | None = None) -> int:
     )
     refresh.add_argument("--full", action="store_true", help="rebuild the entire snapshot")
     refresh.add_argument("--data-dir", type=Path, default=Path("data"))
+    report = commands.add_parser(
+        "report", help="export a standalone HTML comparison from the last published snapshot"
+    )
+    report.add_argument(
+        "--date", type=date.fromisoformat, metavar="YYYY-MM-DD",
+        help="local end date (default: latest published day)",
+    )
+    report.add_argument("--data-dir", type=Path, default=Path("data"))
     for command in (load, silver, backfill, audit, gold, run):
         command.add_argument("--city", choices=CITIES, help="default: all cities")
         command.add_argument("--data-dir", type=Path, default=Path("data"))
     args = parser.parse_args(argv)
+    if args.command == "report":
+        try:
+            from .report import run_report
+        except ModuleNotFoundError:
+            parser.error("Reports require DuckDB. Run python -m pip install -r requirements.txt")
+        return run_report(args.data_dir, args.date)
+
     if args.command == "refresh":
         try:
             from .refresh import run_refresh

@@ -10,6 +10,7 @@ in the [roadmap](ROADMAP.md) adds a working capability with an offline test.
 ขั้นแรกเก็บข้อมูลต้นฉบับแยกตามเมืองและวันที่ จากนั้นใช้ DuckDB แปลงเป็น Parquet
 โดยแต่ละแถวเก็บข้อมูลรายชั่วโมงของเมืองหนึ่งเมือง
 หลังติดตั้งแพ็กเกจแล้ว ใช้ `run --sample` เพื่อรันทุกขั้นตอนแบบออฟไลน์
+จากนั้นใช้ `report` แล้วเปิดไฟล์ `data/reports/weather-2025-09-01.html` ในเบราว์เซอร์
 ดูเวลา จำนวนข้อมูล และข้อผิดพลาดของแต่ละขั้นตอนได้ในไฟล์ JSON ที่โฟลเดอร์ `data/runs/`
 สองคำสั่งสุดท้ายแสดงข้อมูลทั้ง 3 เมือง ณ เวลา 14.00 น. ของไทย และสรุปผลรายวัน
 หากอยากลองจัดอันดับเมืองด้วยข้อมูลจำลอง ดู[ตัวอย่างเปรียบเทียบย้อนหลัง 7 วัน](#compare-cities-over-seven-days)
@@ -24,6 +25,7 @@ On Windows, the PowerShell commands below use the virtual environment directly.
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m thai_weather run --sample
+.\.venv\Scripts\python.exe -m thai_weather report --date 2025-09-01
 .\.venv\Scripts\python.exe examples/preview_hourly.py
 .\.venv\Scripts\python.exe -m thai_weather gold --date 2025-09-01
 ```
@@ -34,6 +36,7 @@ commands. Create and activate the environment first if needed.
 ```shell
 python -m pip install -r requirements.txt
 python -m thai_weather run --sample
+python -m thai_weather report --date 2025-09-01
 python examples/preview_hourly.py
 python -m thai_weather gold --date 2025-09-01
 ```
@@ -47,6 +50,37 @@ to verify that behavior and check every measurement against the sample.
 ```text
 72 rows, 72 unique city-hours
 ```
+
+## Open the offline weather report
+
+เปิดไฟล์ HTML แล้วเลือก **รายวัน** หรือ **ย้อนหลัง 7 วัน** เพื่อเปรียบเทียบ
+อุณหภูมิ ความชื้น และปริมาณฝนของทั้ง 3 เมือง บนมือถือเลื่อนตารางไปทางขวาเพื่อดูจำนวน
+ชั่วโมงหรือวันที่มีข้อมูลครบ ตัวอย่างวันเดียวมีข้อมูลฝน 23 จาก 24 ชั่วโมง
+จึงแสดงขีด (—) ส่วนค่า 0.00 มม. หมายถึงมีข้อมูลครบและไม่มีฝน
+
+Open `data/reports/weather-2025-09-01.html` after the quick start. The file
+contains both charts and tables, including coverage counts and weekly ranks.
+You can copy it to another device and open it offline without Python, a web
+server or JavaScript. Only following the attribution links requires internet.
+
+The [report command](thai_weather/report.py) reads the last successful
+`run` or `refresh` snapshot in DuckDB. It never reads live Silver files.
+Omit `--date` for the latest published local date. A requested date with no
+observations returns an error. Repeating a successful export replaces just
+that date's file under `<data-dir>/reports/`.
+
+For a full week ending 7 September, fetch eight days from the archive once.
+The reading at midnight on 8 September completes the seventh day's rain.
+The export itself works offline.
+
+```shell
+python -m thai_weather run --start 2025-09-01 --end 2025-09-08 --data-dir data/weekly-demo
+python -m thai_weather report --date 2025-09-07 --data-dir data/weekly-demo
+```
+
+Open `data/weekly-demo/reports/weather-2025-09-07.html` and choose
+**ย้อนหลัง 7 วัน**. A metric needs seven complete days to receive a rank.
+The one-day sample leaves those metrics blank (—).
 
 ## Run and observe the pipeline
 
@@ -423,6 +457,7 @@ flowchart LR
     F --> J
     H -->|Passed in run| J
     J --> K["Gold · daily and weekly snapshot tables"]
+    K --> L["Offline HTML weather report"]
 ```
 
 ### Bronze · Original responses

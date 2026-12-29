@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'">
+<title>รายงานสภาพอากาศ · $date_label · Thai Weather Lakehouse</title>
+<style>
+* { box-sizing:border-box }
+:root {
+  --ink:#12383c; --muted:#536b6f; --rule:#dce6e4; --paper:#f4f8f7; --teal:#12675f;
+  font:16px/1.55 "Segoe UI","Leelawadee UI",Tahoma,sans-serif;
+  color:var(--ink); background:var(--paper); font-variant-numeric:tabular-nums
+}
+body,h1,h2,h3,p,ol { margin:0 }
+.wrap { width:min(1104px,92%); margin:auto }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+header {
+  background:linear-gradient(105deg,#eff7ef 5%,#fff2d6 62%,#ffe5bd);
+  position:relative; overflow:hidden; isolation:isolate
+}
+.scenery { position:absolute; z-index:-1; height:100%; width:62%; right:0; bottom:0 }
+header .wrap { padding:31px 0 40px }
+.brand { display:flex; align-items:center; gap:10px; font-weight:650; font-size:16px; letter-spacing:.25px }
+.brand svg { width:37px; height:33px }
+h1 { margin:21px 0 7px; font-size:clamp(32px,4vw,48px); line-height:1.3; letter-spacing:-.8px }
+.date { display:flex; align-items:center; gap:11px; color:#3a5e60 }
+time { font-size:18px; font-weight:600 }
+.zone { padding-left:12px; border-left:1px solid #a8bdb5; font-size:14px }
+main { padding:29px 0 24px }
+h2 { font-size:22px; letter-spacing:-.15px; line-height:1.4 }
+.toolbar,.detail,footer .wrap { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.tabs { display:flex; padding:4px; border-radius:12px; background:#e0ebe8 }
+.tabs label { cursor:pointer; border-radius:9px; padding:7px 19px; font-size:15px; font-weight:600; color:#426060 }
+.tabs label:hover { background:#d3e3df }
+#day:checked ~ .toolbar [for=day],#week:checked ~ .toolbar [for=week] {
+  background:var(--ink); color:white; box-shadow:0 2px 5px #163a3824
+}
+#day:focus-visible ~ .toolbar [for=day],#week:focus-visible ~ .toolbar [for=week],
+.scroll:focus-visible,a:focus-visible { outline:3px solid #c55b13; outline-offset:3px }
+#day:checked ~ .weekly,#week:checked ~ .daily { display:none }
+.charts { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin:18px 0 28px }
+article,.scroll { background:white; border:1px solid var(--rule); border-radius:18px; box-shadow:0 3px 9px #163a3805 }
+article { padding:20px 23px 23px; min-width:0 }
+.temperature { --accent:#e67137; --tint:#fff0e4; --icon:#b64912 }
+.humidity { --accent:#159b87; --tint:#def5ef; --icon:#087465 }
+.rain { --accent:#4584c6; --tint:#e5f1ff; --icon:#306eae }
+h3 { font-size:17px; display:flex; align-items:center; gap:10px }
+h3 svg { color:var(--icon); background:var(--tint); width:38px; height:38px; border-radius:12px;
+  padding:7px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+h3 span { margin-left:auto; color:var(--muted); font-size:15px; font-weight:500 }
+ol { list-style:none; padding:0 }
+li { display:grid; grid-template-columns:1fr auto; gap:6px; margin-top:14px; align-items:baseline; font-size:15px }
+li b { font-size:19px; line-height:1.3; font-weight:650 }
+.track { grid-column:1/-1; height:7px; background:#eaf0f0; border-radius:5px; position:relative }
+.track span { position:absolute; background:var(--accent); height:100%; border-radius:inherit }
+.track.missing { background:repeating-linear-gradient(120deg,#e7eded 0 4px,#f6f8f8 4px 8px) }
+.detail { margin:0 0 14px }
+.detail span { color:var(--muted); font-size:15px }
+.scroll { position:relative; overflow:auto; scrollbar-color:#86a6a1 transparent }
+table { width:100%; border-spacing:0; white-space:nowrap; text-align:right; font-size:15px }
+th,td { padding:13px 17px; border-bottom:1px solid #e4eceb }
+th:first-child { position:sticky; left:0; text-align:left; background:white; padding-left:22px }
+thead th,thead th:first-child { background:#eaf1ef; color:#435f60; font-weight:600; font-size:14px }
+tbody tr:last-child > * { border-bottom:0 }
+tbody th { font-weight:600 }
+tr > :last-child { padding-right:22px }
+tbody tr:hover > * { background-color:#f5f9f8 }
+small { display:inline-block; margin-left:8px; color:var(--muted); font-size:13px }
+.empty { text-align:center; color:var(--muted) }
+.coverage { display:inline-flex; gap:7px; align-items:center; padding:2px 10px; border-radius:20px; font-size:14px }
+.coverage::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor }
+.complete { background:#e2f5ee; color:#046854 }
+.partial { background:#fff0d7; color:#935207 }
+.note { color:var(--muted); font-size:14px; margin:14px 0 0 }
+footer { color:var(--muted); font-size:14px }
+footer .wrap { border-top:1px solid var(--rule); padding:18px 0 28px; flex-wrap:wrap }
+a { color:var(--teal); text-underline-offset:3px }
+.print-title { display:none }
+@media (max-width:1080px) {
+  article { padding:16px }
+  .charts { gap:12px }
+  h3 { font-size:16px; gap:7px }
+  th,td { padding:12px }
+}
+@media (max-width:870px) {
+  .charts { grid-template-columns:1fr }
+  article { display:grid; grid-template-columns:220px 1fr; gap:22px; align-items:center }
+  li { margin-top:8px }
+  li:first-child { margin-top:0 }
+  li b { font-size:17px }
+}
+@media (max-width:680px) {
+  header .wrap { padding:23px 0 108px }
+  h1 { margin:15px 0 5px }
+  .scenery { width:100%; height:auto; max-height:145px; right:0 }
+  .brand { font-size:14px }
+  .brand svg { width:31px; height:27px }
+  .date { gap:8px }
+  time { font-size:16px }
+  .zone { font-size:13px; padding-left:8px }
+  .toolbar,.detail { align-items:flex-start; flex-direction:column; gap:8px }
+  .tabs { width:100% }
+  .tabs label { flex:1; text-align:center; padding:7px }
+  h2 { font-size:20px }
+  main { padding:20px 0 }
+  .charts { margin:14px 0 22px }
+  article { display:block; padding:15px 18px }
+  h3 svg { width:32px; height:32px; padding:5px }
+  li,li:first-child { margin-top:10px; gap:4px 9px; grid-template-columns:83px 1fr 58px; align-items:center }
+  li b { grid-column:3; text-align:right; font-size:16px }
+  .track { grid-area:1/2 }
+  th:first-child { padding-left:13px; border-right:1px solid var(--rule) }
+  .scroll { border-radius:13px }
+  .note { font-size:13px }
+}
+@media print {
+  @page { size:A4 landscape; margin:10mm }
+  :root { font-size:12px; background:white; print-color-adjust:exact; -webkit-print-color-adjust:exact }
+  .wrap { width:100% }
+  .toolbar,.scenery,.brand,main input { display:none }
+  header .wrap,main { padding:8px 0 }
+  h1 { font-size:23px; margin:0 }
+  h2,time { font-size:16px }
+  #day:checked ~ .weekly,#week:checked ~ .daily,.print-title { display:block }
+  .weekly { break-before:page }
+  .charts { display:grid; grid-template-columns:repeat(3,1fr); margin:12px 0 }
+  article { display:block; padding:12px }
+  .scroll { overflow:visible }
+  table,thead th,small,.note,.coverage { font-size:12px }
+  th,td { padding:7px }
+  th:first-child { position:static }
+}
+</style>
+</head>
+<body>
+<svg class="sr" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="temperature" viewBox="0 0 24 24">
+    <path d="M8 14.5V5a3 3 0 0 1 6 0v9.5a5 5 0 1 1-6 0ZM11 9v9m6-12h3m-3 4h2"/>
+    <circle cx="11" cy="18" r="1.5" fill="currentColor"/>
+  </symbol>
+  <symbol id="humidity" viewBox="0 0 24 24">
+    <path d="M12 2C9 7 5 10 5 14a7 7 0 1 0 14 0c0-4-4-7-7-12ZM8.5 14q0 3 3 3.5"/>
+  </symbol>
+  <symbol id="rain" viewBox="0 0 24 24">
+    <path d="M6 15a4 4 0 0 1-1-7.9A6.5 6.5 0 0 1 17.5 9 3 3 0 0 1 18 15ZM8 18l-1 2m5-2-1 3m5-3-1 2"/>
+  </symbol>
+</svg>
+<header>
+  <svg class="scenery" viewBox="0 0 820 220" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+    <defs>
+      <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".32" stop-color="white"/></linearGradient>
+      <mask id="mist"><rect width="820" height="220" fill="url(#fade)"/></mask>
+      <linearGradient id="water" x2="0" y2="1">
+        <stop stop-color="#f7dba4"/><stop offset="1" stop-color="#79bbb1"/>
+      </linearGradient>
+      <g id="chedi">
+        <path d="M-19 0v-3h3v-4h3v-4c6-3 7-7 8-14h-2l4-7 2-16 1-9 1 9 2 16 4 7H5c1 7 2 11 8 14v4h3v4h3v3Z"/>
+        <path d="M-5-33H5L0-42Z"/>
+      </g>
+      <path id="palm" d="M0 0q6-27-3-55-10-3-19 10 1-14 17-13-11-6-21-1 9-10 21-2-5-10-15-12 12-3 18 11 1-14 13-17-8 7-10 17 11-10 22-3-14-1-21 6 14-3 19 11-9-10-20-8 10 8 6 18-1-10-8-16Q8-29 5 0Z"/>
+    </defs>
+    <g mask="url(#mist)">
+      <circle cx="442" cy="102" r="87" fill="#fff7d7" opacity=".64"/>
+      <circle cx="442" cy="102" r="67" fill="#ffdf99" opacity=".6"/>
+      <circle cx="442" cy="102" r="49" fill="#ffb64d"/>
+      <path fill="#fffcef" opacity=".8" d="M158 64h47c7-7 16-9 31-7 7-19 47-20 57 1 13-3 20 1 26 6h37Zm328 15h45q16-13 32-10c11-23 52-20 61 3q18-2 30 7ZM290 96h42c12-16 38-15 46-4h46v4Z"/>
+      <path d="M0 158 129 93q18-10 52 4l78 36 68-20 72 27 24-3 54-24 28-4 43-23q15-6 34 4l85 27L820 60v125H0Z" fill="#b4c9ae"/>
+      <path d="M0 153q169-56 242-31l74 8 64 20 99-10q62-14 104-35t130-14l107 17v69H0Z" fill="#7bb0a2"/>
+      <path d="M324 165q84-12 142-14 48-1 111-20l98-36q36-11 63-29l82-23v143H324Z" fill="#55998e"/>
+      <path d="M0 162h820v58H0Z" fill="url(#water)"/>
+      <path d="M400 165h91l-32 3 12 2-56 2 18-4Zm-23 12h100l-26 3 15 2h-52l10-3Zm16 13h79l-57 3Zm38 10h47l-33 2Z" fill="#fff3bd"/>
+      <path d="M120 174h140m10 8h75m188-15h117m-73 12h64m-335 12h40m-172 15h199m103-9h79" stroke="#fff6ce" stroke-width="1.8" opacity=".7"/>
+      <g fill="#287771">
+        <path d="M0 147Q125 99 237 142l68 9 24 8 75 5H0Z"/>
+        <use href="#chedi" transform="translate(279 152) scale(1.16)"/>
+        <use href="#chedi" transform="translate(254 147) scale(.65)"/>
+        <use href="#chedi" transform="translate(306 156) scale(.73)"/>
+        <path d="M544 165q55-8 89-27l53-10 41-19 93-14v85l-100-6-80 1Z"/>
+      </g>
+      <g fill="#185a57">
+        <path d="M820 120q-36-3-58 13-21-5-44 7-26-4-49 12-17-4-40 13l-44 7q89 11 121 8t114 15Z"/>
+        <use href="#palm" transform="translate(721 153) scale(1.38)"/>
+        <use href="#palm" transform="translate(741 151) scale(-.93 .93)"/>
+        <use href="#palm" transform="translate(679 162) scale(.83)"/>
+        <path d="M0 143q63 11 153 44 26-7 78 8l113 25H0Z"/>
+      </g>
+      <g fill="#103f43">
+        <path d="M580 220q78-25 117-20 28-19 62-15 26-17 61-18v53Z"/>
+        <path d="M483 186q46 5 73-3l3-7 3-1-4 12-11 6h-55Zm14-3 4-5h29l6 5Zm7 0h2v6h-2Zm24-1h2v7h-2Z"/>
+        <path d="M491 192l-23-13" stroke="#103f43" stroke-width="2"/>
+      </g>
+      <path d="M333 55q7-3 12 3 3-8 10-7m19-15q5-2 8 2 3-5 8-5m112 3q7-2 12 4 3-8 11-7" fill="none" stroke="#316465" stroke-width="2" stroke-linecap="round"/>
+    </g>
+  </svg>
+  <div class="wrap">
+    <div class="brand">
+      <svg viewBox="0 0 40 34" aria-hidden="true">
+        <circle cx="25" cy="12" r="9" fill="#f6a443"/>
+        <path d="M8 29a6 6 0 1 1 0-12 9 9 0 0 1 17 1 5.5 5.5 0 1 1 2 11Z" fill="#15655f"/>
+        <path d="M4 32h24" stroke="#15655f" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      Thai Weather Lakehouse
+    </div>
+    <h1>รายงานสภาพอากาศ</h1>
+    <div class="date"><time datetime="$iso_date">$date_label</time><span class="zone">เวลาไทย (UTC+7)</span></div>
+  </div>
+</header>
+<main class="wrap">
+  <input class="sr" type="radio" name="period" id="day" aria-controls="daily" checked>
+  <input class="sr" type="radio" name="period" id="week" aria-controls="weekly">
+  <div class="toolbar">
+    <h2>เปรียบเทียบรายเมือง</h2>
+    <div class="tabs"><label for="day">รายวัน</label><label for="week">ย้อนหลัง 7 วัน</label></div>
+  </div>
+  <section class="daily" id="daily" aria-label="รายวัน">
+    <h2 class="print-title">เปรียบเทียบรายวัน</h2>
+    $daily
+    <p class="note">ข้อมูลครบวันละ 24 ชั่วโมง · ขีด (—) หมายถึงข้อมูลไม่ครบ · ยอดฝนรายวันรวมค่าที่วัดตอนเที่ยงคืนของวันถัดไป</p>
+  </section>
+  <section class="weekly" id="weekly" aria-label="ย้อนหลัง 7 วัน">
+    <h2 class="print-title">เปรียบเทียบย้อนหลัง 7 วัน สิ้นสุด $date_label</h2>
+    $weekly
+    <p class="note">นับวันสิ้นสุดและ 6 วันก่อนหน้า · ขีด (—) หมายถึงข้อมูลไม่ครบ 7 วัน · เรียงอันดับจากค่ามากไปน้อย ค่าเท่ากันได้อันดับเดียวกัน</p>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <span>คำนวณจากข้อมูลย้อนหลังของ ECMWF ERA5 ผ่าน <a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo</a></span>
+    <span>สัญญาอนุญาตข้อมูล <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
+  </div>
+</footer>
+</body>
+</html>

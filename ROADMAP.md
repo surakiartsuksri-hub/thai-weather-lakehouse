@@ -32,7 +32,7 @@ documentation. Completion dates use Asia/Bangkok time.
 - [x] **08 · Run and observe the pipeline** (2026-12-28)<br>
   Provide one command for ingest, transform, audit and publish. Record
   per-stage counts, timings and failures. Demonstrate restart after failure.
-- [ ] **09 · Publish a local weather report**<br>
+- [x] **09 · Publish a local weather report** (2026-12-29)<br>
   Export a self-contained HTML report with city comparisons, units, source
   attribution, coverage indicators and a table that also works offline.
 - [ ] **10 · Verify the complete project**<br>
