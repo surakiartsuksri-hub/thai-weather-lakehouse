@@ -35,7 +35,8 @@ documentation. Completion dates use Asia/Bangkok time.
 - [x] **09 · Publish a local weather report** (2026-12-29)<br>
   Export a self-contained HTML report with city comparisons, units, source
   attribution, coverage indicators and a table that also works offline.
-- [ ] **10 · Verify the complete project**<br>
+- [x] **10 · Verify the complete project** (2026-12-30)<br>
   Reproduce the offline pipeline in a clean checkout and in CI. Document
   the final architecture, a sample analytical finding, recovery procedures,
   limitations and measured run time. Link the finished demo from the README.
+  See the [verified demo](docs/demo.md) and [replay checks](examples/verify_demo.py).

@@ -2,18 +2,21 @@
 
 [![Pipeline tests](https://github.com/surakiartsuksri-hub/thai-weather-lakehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/surakiartsuksri-hub/thai-weather-lakehouse/actions/workflows/ci.yml)
 
-How do heat, humidity and rainfall vary across Bangkok, Chiang Mai and Phuket?
-This project builds a local analytical dataset from hourly weather reanalysis. Each step
-in the [roadmap](ROADMAP.md) adds a working capability with an offline test.
+[**Offline demo · ดูผลและลองรัน**](docs/demo.md) · [Architecture](#pipeline) ·
+[Recovery](#restart-after-a-failure) · [Roadmap](ROADMAP.md)
 
-โปรเจกต์นี้รวบรวมข้อมูลอากาศรายชั่วโมงของกรุงเทพฯ เชียงใหม่ และภูเก็ต
-ขั้นแรกเก็บข้อมูลต้นฉบับแยกตามเมืองและวันที่ จากนั้นใช้ DuckDB แปลงเป็น Parquet
-โดยแต่ละแถวเก็บข้อมูลรายชั่วโมงของเมืองหนึ่งเมือง
-หลังติดตั้งแพ็กเกจแล้ว ใช้ `run --sample` เพื่อรันทุกขั้นตอนแบบออฟไลน์
-จากนั้นใช้ `report` แล้วเปิดไฟล์ `data/reports/weather-2025-09-01.html` ในเบราว์เซอร์
-ดูเวลา จำนวนข้อมูล และข้อผิดพลาดของแต่ละขั้นตอนได้ในไฟล์ JSON ที่โฟลเดอร์ `data/runs/`
-สองคำสั่งสุดท้ายแสดงข้อมูลทั้ง 3 เมือง ณ เวลา 14.00 น. ของไทย และสรุปผลรายวัน
-หากอยากลองจัดอันดับเมืองด้วยข้อมูลจำลอง ดู[ตัวอย่างเปรียบเทียบย้อนหลัง 7 วัน](#compare-cities-over-seven-days)
+This local pipeline compares heat, humidity and rainfall across Bangkok, Chiang Mai
+and Phuket. Python validates hourly ERA5 responses from Open-Meteo. DuckDB queries
+the Parquet files and publishes daily and seven-day comparisons for a Thai HTML report.
+
+On 1 September 2025, Bangkok averaged **30.08 °C**, 3.27 °C warmer than Chiang Mai.
+All three cities had 24 temperature readings. The sample covers just 23 rainfall
+intervals per city, so the report leaves rainfall totals unknown.
+
+ลองดู[ผลเปรียบเทียบทั้ง 3 เมืองและคำสั่ง SQL](docs/demo.md) จากข้อมูลรายชั่วโมงรวม 72 แถว
+หลังติดตั้งแพ็กเกจแล้ว รัน `python -m examples.verify_demo` เพื่อทดสอบแบบออฟไลน์สองรอบ
+ระบบตรวจข้อมูลซ้ำ ผลสรุป และความเหมือนกันของไฟล์รายงาน แล้วลบไฟล์ชั่วคราว
+ถ้าต้องการเก็บรายงานไว้เปิดอ่าน ให้ทำตามขั้นตอนด้านล่าง
 
 ## Try it in one minute
 
@@ -40,6 +43,10 @@ python -m thai_weather report --date 2025-09-01
 python examples/preview_hourly.py
 python -m thai_weather gold --date 2025-09-01
 ```
+
+Open **`data/reports/weather-2025-09-01.html`** in a browser. Inspect the
+stage timings and counts in `data/runs/`. The last two commands preview
+hourly readings and daily summaries.
 
 The [preview query](examples/preview_hourly.py) counts all rows and distinct
 city-hours before displaying the 14:00 readings. Try changing the hour to 0
@@ -443,22 +450,37 @@ highest hourly readings, with local times for all tied peaks.
 ## Pipeline
 
 ```mermaid
-flowchart LR
-    A["Open-Meteo · ERA5"] --> C{"Validate"}
+flowchart TD
+    A["Open-Meteo · ERA5"] --> C["Validate units, location and local hours"]
     B["Offline samples"] --> C
-    C -->|Pass| D["Bronze · JSON + SHA-256"]
-    C -->|Fail| E["Report city and date"]
+    C --> D["Bronze · raw JSON + checksum manifest"]
     D -->|DuckDB| F["Silver · hourly Parquet"]
-    D --> H["Offline quality audit"]
+    D --> H{"Audit each city and day"}
     F --> H
-    F --> G["Gold · daily_weather view"]
-    G --> I["Gold · weekly_weather view"]
-    D --> J["Refresh · compare source hashes"]
-    F --> J
-    H -->|Passed in run| J
-    J --> K["Gold · daily and weekly snapshot tables"]
-    K --> L["Offline HTML weather report"]
+    H -->|Fail| E["Log failures and stop before publication"]
+    H -->|Pass| J["Refresh changed dates and dependent windows"]
+    J --> K["Gold · daily and weekly snapshots in DuckDB"]
+    K --> L["Offline HTML report"]
+    F --> G["Live views · hourly, daily and weekly SQL"]
 ```
+
+The [runner](thai_weather/pipeline.py) records each stage in a JSON log.
+The [refresh](thai_weather/refresh.py) updates the source inventory and both
+snapshot tables in one transaction. The [report](thai_weather/report.py) reads
+those tables in a single read-only transaction. For exploration, live views
+query the current Parquet files and can include changes awaiting publication.
+
+### Operating limits
+
+- Use one writer per local data directory. Finish a load before refreshing.
+  Each refresh hashes the full inventory even when it rewrites only a few rows.
+- The [three locations](thai_weather/source.py) use Asia/Bangkok local dates.
+  ERA5 values estimate conditions in a grid cell. Nearby stations can differ.
+- The offline sample supports one daily temperature and humidity comparison.
+  A complete seven-day rainfall total needs the following midnight as well.
+  See the [weekly example](#compare-cities-over-seven-days) for full coverage.
+- Live runs fetch up to 31 days per batch and depend on archive availability.
+  The [offline demo](docs/demo.md) measures local processing only.
 
 ### Bronze · Original responses
 
